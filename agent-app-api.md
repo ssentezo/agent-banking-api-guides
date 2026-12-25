@@ -19,6 +19,7 @@ Prepared by Ssentezo · Updated 26 December 2026
   - [Agent app: sign-in](#agent-app-sign-in)
   - [Agent app: everyday calls](#agent-app-everyday-calls)
   - [Agent app: float and earnings](#agent-app-float-and-earnings)
+  - [Moving float from a super agent to an agent](#moving-float-from-a-super-agent-to-an-agent)
   - [Agent app: day close](#agent-app-day-close)
   - [Super agents only](#super-agents-only)
   - [Client app: approving a withdrawal](#client-app-approving-a-withdrawal)
@@ -313,6 +314,58 @@ Without a connection, the app can show saved history but must not start or appro
 
 Lists have 25 items a page and return `page` and `pages`. Most also return `total`, the number of items. In `/v1/earnings`, `total` is the money earned.
 
+### Moving float from a super agent to an agent
+
+There are two ways. The super agent gives float and receives cash in both.
+
+| Way | Who starts | Calls |
+| --- | --- | --- |
+| The super agent sends it | Super agent | `/v1/float/send` |
+| The agent asks for it | Agent | `/v1/float/requests`, then `/v1/float/requests/confirm` |
+
+#### The super agent sends it
+
+A super agent can pass float to one of their own agents without waiting for a request. Send `agent_code`, `amount` and `password_encrypted`, with an `Idempotency-Key`.
+
+1. Let them choose the agent from `/v1/agents/list`. Show suspended agents, but do not let them be chosen.
+2. Ask for the amount.
+3. Show the agent’s name, code, phone and the amount. Remind the super agent to confirm only with the cash in hand.
+4. Ask for the password and call `/v1/float/send`. **The float moves at once and the super agent cannot undo it.**
+
+```json
+{
+  "success": true,
+  "code": "OK",
+  "message": "Float de 5 000 BIF envoyé à Aline Niyonzima. Réf. FL-00000050.",
+  "data": {
+    "reference": "FL-00000050",
+    "agent_code": "AG-0042",
+    "agent_name": "Aline Niyonzima",
+    "amount": 5000,
+    "created_at": "2026-12-26T00:47:52+02:00",
+    "float_balance": 305000
+  },
+  "request_id": "req_ff672f30c3dc1c4c"
+}
+```
+
+| Code | Why |
+| --- | --- |
+| `ALREADY_WAITING` | This agent has a `buy` request waiting. Answer it first, so the same float is not sent twice |
+| `NOT_ALLOWED` | Not one of their own active agents, or the agent is suspended |
+| `INSUFFICIENT_FLOAT` | The super agent does not have enough float |
+
+#### The agent asks for it
+
+1. The agent calls `/v1/float/requests` with `type` `buy`, the `amount` and their password. No float moves, and the status is `pending`.
+2. The super agent sees it in `/v1/float/requests/list`. `pending_approvals` in `/v1/app/home` counts the requests waiting.
+3. The super agent takes the cash, then calls `/v1/float/requests/confirm` with their password. The float moves now.
+4. To refuse, the super agent calls `/v1/float/requests/reject`. No float moves.
+
+The agent can also make the request by USSD, and the super agent can confirm it in the app, or the other way round.
+
+To return float, the agent sends a request with `type` `sell_back`. The super agent pays the cash, and the **agent** confirms.
+
 ### Agent app: day close
 
 | Path | Fields | Returns in `data` |
@@ -343,39 +396,9 @@ Normal agents get `NOT_ALLOWED` on these calls.
 | `/v1/loan-photos` | `loan_application_id`, `file_id` | The loan photo, `pending` |
 | `/v1/loan-photos/list` | Optional `status`, `page` | `loan_photos` |
 
+For `/v1/float/send`, see [Moving float from a super agent to an agent](#moving-float-from-a-super-agent-to-an-agent).
+
 In `/v1/agents/list`, the active list also includes suspended agents, with `status` `suspended`.
-
-#### Sending float to an agent
-
-A super agent can pass float to one of their own agents without waiting for a request.
-
-1. Let them choose the agent from `/v1/agents/list`. Show suspended agents, but do not let them be chosen.
-2. Ask for the amount.
-3. Show the agent’s name, code, phone and the amount. Remind the super agent to confirm only with the cash in hand.
-4. Ask for the password and call `/v1/float/send`. **The float moves at once and the super agent cannot undo it.**
-
-```json
-{
-  "success": true,
-  "code": "OK",
-  "message": "Float de 5 000 BIF envoyé à Aline Niyonzima. Réf. FL-00000050.",
-  "data": {
-    "reference": "FL-00000050",
-    "agent_code": "AG-0042",
-    "agent_name": "Aline Niyonzima",
-    "amount": 5000,
-    "created_at": "2026-12-26T00:47:52+02:00",
-    "float_balance": 305000
-  },
-  "request_id": "req_ff672f30c3dc1c4c"
-}
-```
-
-| Code | Why |
-| --- | --- |
-| `ALREADY_WAITING` | This agent has a `buy` request waiting. Answer it first, so the same float is not sent twice |
-| `NOT_ALLOWED` | Not one of their own active agents, or the agent is suspended |
-| `INSUFFICIENT_FLOAT` | The super agent does not have enough float |
 
 #### Sending a file
 

@@ -19,6 +19,7 @@ Prepared by Ssentezo · Updated 26 December 2026
   - [Fields on every call](#fields-on-every-call)
   - [Opening a session](#opening-a-session)
   - [Agent menu](#agent-menu)
+  - [Moving float from a super agent to an agent](#moving-float-from-a-super-agent-to-an-agent)
   - [Float rules](#float-rules)
   - [Customer menu](#customer-menu)
   - [Day close (optional)](#day-close-optional)
@@ -263,6 +264,20 @@ A **float request** has `float_request_id`, `type`, `status`, `amount`, `agent_c
 
 The agent’s USSD session often ends while the customer is approving. When the agent dials again, show `/v1/operations/list` so they can see the result.
 
+### Moving float from a super agent to an agent
+
+By USSD, the agent asks and the super agent confirms:
+
+1. The agent calls `/v1/float/requests` with `type` `buy`, the `amount` and their PIN. No float moves, and the status is `pending`.
+2. The super agent dials and opens a session. `pending_approvals` counts the requests waiting for them.
+3. Show the requests from `/v1/float/requests/list`, with the agent’s name, code and the amount.
+4. The super agent takes the cash, then calls `/v1/float/requests/confirm` with the `float_request_id` and their PIN. The float moves now.
+5. To refuse, the super agent calls `/v1/float/requests/reject`. No float moves.
+
+To return float, the agent sends a request with `type` `sell_back`. The super agent pays the cash, and the **agent** confirms.
+
+A super agent can also send float without a request, but only in the app and web app. There is no USSD call for this. The agent sees it in `/v1/statements/mini` as `agent_sale`, like any float they buy.
+
 ### Float rules
 
 - An agent buys float only from their own super agent. The API knows who that is, so the menu never asks.
@@ -270,7 +285,6 @@ The agent’s USSD session often ends while the customer is approving. When the 
 - Show Confirm only when `can_confirm` is true, and Reject only when `can_reject` is true.
 - An agent can have one waiting `buy` and one waiting `sell_back` at a time.
 - `/v1/float/requests` refuses a super agent with `NOT_ALLOWED`. They top up with cash at a Focus Finance branch, or by a bank deposit sent in the agent app.
-- In the app and web app, a super agent can also send float to their agent without a request. There is no USSD call for this. It appears in `/v1/statements/mini` as `agent_sale`, like any float an agent buys.
 - If the agent’s super agent is suspended, `/v1/float/requests` returns `NOT_ALLOWED`.
 - A super agent’s `/v1/float/requests/list` also returns `bank_deposits` and `sell_backs`, so they can follow both by USSD.
 
