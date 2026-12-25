@@ -141,6 +141,7 @@ These calls need an `Idempotency-Key` of 8 to 200 visible characters without spa
 - `/v1/deposits`
 - `/v1/withdrawals`
 - `/v1/float/requests`
+- `/v1/float/send`
 - `/v1/day-close/submit`
 
 Make one key for each action the user starts, and keep it until you have an answer. The same key with different details returns `IDEMPOTENCY_CONFLICT`. Confirming, approving, rejecting and cancelling are safe to repeat without a key.
@@ -184,7 +185,7 @@ A refusal never moves money. Only `SERVER_ERROR` and a missing answer are uncert
 | 403 | `ACCOUNT_SUSPENDED` | Stop and show the message. Focus Finance has suspended or closed the account. After a suspension the first call returns `SESSION_EXPIRED`, and signing in again returns this code |
 | 404 | `NOT_FOUND` | Ask for the number or reference again |
 | 409 | `OPERATION_NOT_PENDING` | Show the current status |
-| 409 | `ALREADY_WAITING` | Show the request that is already waiting |
+| 409 | `ALREADY_WAITING` | Show the request that is already waiting. For `/v1/float/send`, show the float requests: that agent has asked to buy float |
 | 409 | `IDEMPOTENCY_CONFLICT` | A bug: one key was used for two different actions |
 | 422 | `INSUFFICIENT_FLOAT` | Suggest topping up float |
 | 422 | `INSUFFICIENT_BALANCE` | Return to the menu |
@@ -266,7 +267,35 @@ The agent’s USSD session often ends while the customer is approving. When the 
 
 ### Moving float from a super agent to an agent
 
-By USSD, the agent asks and the super agent confirms:
+There are two ways. The super agent gives float and receives cash in both.
+
+| Way | Who starts | Calls |
+| --- | --- | --- |
+| The super agent sends it | Super agent | `/v1/agents/list`, then `/v1/float/send` |
+| The agent asks for it | Agent | `/v1/float/requests`, then `/v1/float/requests/confirm` |
+
+#### The super agent sends it
+
+| Path | Fields | Returns in `data` |
+| --- | --- | --- |
+| `/v1/agents/list` | Optional `search` (name, phone or code), `page` | `agents`: `agent_code`, `name`, `status`, `shop`, `phone`. Also `page`, `pages` and `total` |
+| `/v1/float/send` | `agent_code`, `amount`, `pin_encrypted` | `reference`, `agent_code`, `agent_name`, `amount`, `created_at`, and the super agent’s new `float_balance` |
+
+1. Ask for the agent’s phone number or code, and send it as `search`. Only the super agent’s own agents are found. Search the digits of the phone number without the first `0`, such as `79000001`.
+2. Show the agents found, up to 25 a page, and let the super agent choose one, even when there is only one. Do not let them choose an agent whose `status` is `suspended`.
+3. Ask for the amount.
+4. Show the agent’s name, code and the amount. Remind the super agent to confirm only with the cash in hand.
+5. Ask for the PIN and call `/v1/float/send` with an `Idempotency-Key`. **The float moves at once and the super agent cannot undo it.**
+
+If the USSD session drops before the answer arrives, the float may have moved. When the super agent dials again, show `/v1/statements/mini` before they send again. A repeat with the same `Idempotency-Key` never sends twice, even in a new session.
+
+| Code | Why |
+| --- | --- |
+| `ALREADY_WAITING` | This agent has a `buy` request waiting. Answer it first, so the same float is not sent twice |
+| `NOT_ALLOWED` | Not one of their own active agents, or the agent is suspended |
+| `INSUFFICIENT_FLOAT` | The super agent does not have enough float |
+
+#### The agent asks for it
 
 1. The agent calls `/v1/float/requests` with `type` `buy`, the `amount` and their PIN. No float moves, and the status is `pending`.
 2. The super agent dials and opens a session. `pending_approvals` counts the requests waiting for them.
@@ -276,7 +305,7 @@ By USSD, the agent asks and the super agent confirms:
 
 To return float, the agent sends a request with `type` `sell_back`. The super agent pays the cash, and the **agent** confirms.
 
-A super agent can also send float without a request, but only in the app and web app. There is no USSD call for this. The agent sees it in `/v1/statements/mini` as `agent_sale`, like any float they buy.
+Both ways appear in `/v1/statements/mini` as `agent_sale`.
 
 ### Float rules
 
@@ -428,6 +457,7 @@ export async function call(path, fields, { token = '', idempotencyKey = '' } = {
 - [ ] A customer approves in the client app, and the agent sees `approved` by USSD
 - [ ] A rejected, a cancelled and an expired withdrawal all move no money
 - [ ] An agent buys float and their super agent confirms it; a super agent who tries to buy is refused
+- [ ] A super agent sends float to their own agent, and a repeat of the same request sends it once
 - [ ] Three wrong PINs lock the caller
 - [ ] A suspended agent cannot open a session, and sees the message
 - [ ] A wrong signature, an old timestamp, a reused nonce and an unregistered IP address are all refused
