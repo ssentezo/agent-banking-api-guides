@@ -114,7 +114,7 @@ A password or PIN is never sent as plain text. Both are encrypted the same way. 
 curl -X POST https://agents.focusfinance.bi/v1/setup -H "X-Institution: CODE"
 ```
 
-It returns `institution`, `name`, `currency`, `language`, `dial_code`, `server_time` and `pin_public_key`. The key is base64 of the SPKI (DER) form.
+It returns `institution`, `name`, `currency`, `language`, `dial_code`, `server_time` and `pin_public_key`. `server_time` is a number: whole Unix seconds in UTC, such as `1798012800`, the same format as `X-Timestamp`. The key is base64 of the SPKI (DER) form.
 
 Encrypt the UTF-8 bytes of the password or PIN with RSA-OAEP, using SHA-256 for **both** the hash and MGF1, and send the result as base64.
 
@@ -293,6 +293,14 @@ While the agent waits for the customer, call `/v1/operations/status` every 5 sec
 
 Without a connection, the app can show saved history but must not start or approve anything.
 
+`/v1/customers/find` returns the customer’s short name as `name`. Operations, earnings shares and loan photos return it as `customer`.
+
+```json
+{ "accounts": [ { "account_id": 50, "account_no": "***0900", "name": "Aline N***" } ] }
+```
+
+`role` is exactly `agent` or `super_agent`. Compare the whole value.
+
 ### Agent app: float and earnings
 
 | Path | Fields | Returns in `data` |
@@ -310,6 +318,8 @@ Without a connection, the app can show saved history but must not start or appro
 - **Whoever receives the cash confirms:** the super agent for `buy`, the agent for `sell_back`. Use `can_confirm` and `can_reject` to show the buttons.
 - In a float statement, a negative `amount` means float went out.
 - Movement types are `branch_cash`, `bank_deposit`, `agent_sale`, `agent_sellback`, `branch_sellback`, `customer_deposit`, `customer_withdrawal`, `reversal` and `commission`.
+- In `/v1/earnings`, `by_type` is an object that always has `maintenance`, `withdrawal` and `deposit`, even when the amount is 0: `{ "maintenance": 0, "withdrawal": 30, "deposit": 0 }`.
+- In an earnings share, `type` is one of those three, and `reason` is `recruiting`, `serving`, `responsible` or `executing`.
 - Each earnings share has `reference`, `type`, `reason`, `customer`, `fee_date`, `amount`, `reversed` and `created_at`.
 
 Lists have 25 items a page and return `page` and `pages`. Most also return `total`, the number of items. In `/v1/earnings`, `total` is the money earned.
@@ -416,7 +426,29 @@ The server checks the real content, not the file name. Use the `proof_id` or `fi
 3. Send the details to `/v1/float/bank-deposits`.
 4. Focus Finance checks the money and approves it. The float is added then, not before.
 
-Follow it in `/v1/float/requests/list`, which gives super agents `bank_deposits` and `sell_backs` on the first page. The status is `pending`, `confirmed`, `rejected` or `reversed`, and `reason` explains a rejection.
+Follow it in `/v1/float/requests/list`, which gives super agents `bank_deposits` and `sell_backs` on the first page only. A bank deposit looks the same there and in the reply from `/v1/float/bank-deposits`:
+
+```json
+{
+  "float_request_id": "BD-00000001",
+  "status": "pending",
+  "amount": 40000,
+  "bank_name": "Banque Exemple",
+  "bank_reference": "BRD-558201",
+  "deposit_date": "2026-12-25",
+  "reason": null,
+  "created_at": "2026-12-25T11:59:51+02:00"
+}
+```
+
+A sell-back has no ID:
+
+```json
+{ "amount": 10000, "status": "pending", "reason": null, "created_at": "2026-12-25T11:59:51+02:00" }
+```
+
+- For both, `status` is `pending`, `confirmed`, `rejected` or `reversed`. `reason` explains a rejection, and is `null` otherwise.
+- `sell_backs` are the super agent’s own sales of float back to a branch. When an agent returns float to their super agent, it is in `requests` with `type` `sell_back`.
 
 #### Loan photo
 
@@ -426,6 +458,21 @@ Follow it in `/v1/float/requests/list`, which gives super agents `bank_deposits`
 4. Focus Finance staff verify it. A super agent never approves a photo or a loan.
 
 `photo_status` is `not_needed`, `needed`, `pending`, `approved` or `rejected`. A super agent cannot send the photo for their own application.
+
+`/v1/loan-photos` returns the loan photo, and `/v1/loan-photos/list` returns the same fields for each one in `loan_photos`:
+
+```json
+{
+  "loan_photo_id": "LP-00000001",
+  "loan_application_id": 70,
+  "customer": "Aline N***",
+  "status": "pending",
+  "reason": null,
+  "created_at": "2026-12-25T11:59:51+02:00"
+}
+```
+
+`status` is `pending`, `approved` or `rejected`. `reason` explains a rejection, and is `null` otherwise.
 
 ### Client app: approving a withdrawal
 
