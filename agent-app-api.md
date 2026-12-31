@@ -1,6 +1,11 @@
 # Focus Finance agent banking API: app guide
 
-Prepared by Ssentezo · Updated 26 December 2026
+Prepared by Ssentezo · Updated 31 December 2026
+
+**Changed on 31 December 2026**
+
+- `/v1/loan-photos` now requires `id_number`, the number on the customer’s identity document. See [Loan photo](#loan-photo).
+- Agent codes no longer have a dash: `SA0001`, not `SA-0001`. Codes given out earlier changed too. If your side checks or stores codes, accept the new form. Codes typed with the dash still work.
 
 **Contents**
 
@@ -229,7 +234,7 @@ Focus Finance staff approve each agent. The agent then gets an **email** with th
 
 #### The sign-in screen
 
-Ask for the **agent code** and **password**. Do not add a “Create your password” button. Show this text instead: “First time, or forgot your password? Your branch sends you a link by email to create it.”
+Ask for the **agent code** and **password**. A code looks like `SA0001` (super agent) or `AG0002` (agent). Do not add a “Create your password” button. Show this text instead: “First time, or forgot your password? Your branch sends you a link by email to create it.”
 
 1. At start, call `/v1/setup` and keep `pin_public_key`.
 2. **This phone is already approved for that agent code:** call `/v1/app/sessions` with the password. The agent is signed in.
@@ -349,7 +354,7 @@ A super agent can pass float to one of their own agents without waiting for a re
   "message": "Float de 5 000 BIF envoyé à Aline Niyonzima. Réf. FL-00000050.",
   "data": {
     "reference": "FL-00000050",
-    "agent_code": "AG-0042",
+    "agent_code": "AG0042",
     "agent_name": "Aline Niyonzima",
     "amount": 5000,
     "created_at": "2026-12-26T00:47:52+02:00",
@@ -403,7 +408,7 @@ Normal agents get `NOT_ALLOWED` on these calls.
 | `/v1/float/bank-deposits` | `bank_account_id`, `amount`, `deposit_date`, `bank_reference`, `proof_id`, `password_encrypted` | The bank deposit, `pending` |
 | `/v1/loan-photos/find` | `loan_application_id` | `loan_application_id`, `customer`, `photo_status` |
 | `/v1/loan-photos/files` | The photo | `file_id` |
-| `/v1/loan-photos` | `loan_application_id`, `file_id` | The loan photo, `pending` |
+| `/v1/loan-photos` | `loan_application_id`, `id_number`, `file_id` | The loan photo, `pending` |
 | `/v1/loan-photos/list` | Optional `status`, `page` | `loan_photos` |
 
 For `/v1/float/send`, see [Moving float from a super agent to an agent](#moving-float-from-a-super-agent-to-an-agent).
@@ -453,11 +458,14 @@ A sell-back has no ID:
 #### Loan photo
 
 1. Enter the application number and call `/v1/loan-photos/find`. Continue only when `photo_status` is `needed` or `rejected`.
-2. Take a photo of the customer in which the application number can be read. Use the camera, not the gallery.
-3. Send it to `/v1/loan-photos/files`, then call `/v1/loan-photos`.
-4. Focus Finance staff verify it. A super agent never approves a photo or a loan.
+2. Ask for the number on the customer’s identity document, as it is written there.
+3. Take a photo of the customer holding their identity document and the application number, with both readable. Use the camera, not the gallery.
+4. Send the photo to `/v1/loan-photos/files`, then call `/v1/loan-photos` with the `file_id` and the `id_number`.
+5. Focus Finance staff verify it. A super agent never approves a photo or a loan.
 
 `photo_status` is `not_needed`, `needed`, `pending`, `approved` or `rejected`. A super agent cannot send the photo for their own application.
+
+`id_number` is text of 4 to 50 characters. It starts with a letter or digit and can contain letters, digits, spaces, `.`, `/` and `-`. If it is missing or not valid, the photo is refused with `INVALID_REQUEST`.
 
 `/v1/loan-photos` returns the loan photo, and `/v1/loan-photos/list` returns the same fields for each one in `loan_photos`:
 
@@ -466,13 +474,14 @@ A sell-back has no ID:
   "loan_photo_id": "LP-00000001",
   "loan_application_id": 70,
   "customer": "Aline N***",
+  "id_number": "0801/12.345",
   "status": "pending",
   "reason": null,
   "created_at": "2026-12-25T11:59:51+02:00"
 }
 ```
 
-`status` is `pending`, `approved` or `rejected`. `reason` explains a rejection, and is `null` otherwise.
+`status` is `pending`, `approved` or `rejected`. `reason` explains a rejection, and is `null` otherwise. `id_number` is `null` for photos sent before 31 December 2026.
 
 ### Client app: approving a withdrawal
 

@@ -1,6 +1,10 @@
 # Focus Finance agent banking API: USSD guide
 
-Prepared by Ssentezo · Updated 26 December 2026
+Prepared by Ssentezo · Updated 31 December 2026
+
+**Changed on 31 December 2026**
+
+- Agent codes no longer have a dash: `SA0001`, not `SA-0001`. Codes given out earlier changed too. If your side checks or stores codes, accept the new form. Codes typed with the dash still work, and so do the digits alone, such as `2` for `AG0002`.
 
 **Contents**
 
